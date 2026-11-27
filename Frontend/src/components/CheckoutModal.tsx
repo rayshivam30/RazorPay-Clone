@@ -22,7 +22,7 @@ interface CheckoutModalProps {
   onSuccess?: (payment: Payment) => void;
 }
 
-type CheckoutStep = 'METHOD_SELECT' | 'AUTHORIZING' | 'SUCCESS' | 'FAILED';
+type CheckoutStep = 'METHOD_SELECT' | 'AUTHORIZING' | 'SUCCESS';
 
 export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   orderId,
@@ -84,7 +84,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             clearInterval(interval);
             if (onSuccess) onSuccess(updated);
           } else if (updated.status === 'FAILED') {
-            setStep('FAILED');
+            setStep('METHOD_SELECT');
             setErrorMessage(updated.errorMessage || 'Payment was declined by bank simulator');
             clearInterval(interval);
           }
@@ -164,6 +164,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         methodDetails,
       });
 
+      if (!payment || typeof payment !== 'object') {
+        setStep('METHOD_SELECT');
+        setErrorMessage('The payment API returned no payment details. Please retry or check the backend logs.');
+        return;
+      }
+
       setCurrentPayment(payment);
 
       if (payment.status === 'CAPTURED') {
@@ -172,8 +178,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       } else if (payment.status === 'AUTHORIZING' || payment.status === 'INITIATED') {
         setStep('AUTHORIZING');
       } else {
-        setStep('FAILED');
-        setErrorMessage(payment.errorMessage || payment.errorDescription || payment.errorCode || `Payment initialization failed (${payment.status})`);
+        setStep('METHOD_SELECT');
+        setErrorMessage(
+          payment.errorMessage || payment.errorDescription || payment.errorCode ||
+          (payment.status
+            ? `Payment initialization failed (${payment.status})`
+            : 'The payment API response is missing its status. Please retry or check the backend logs.')
+        );
       }
     } catch (err: any) {
       if (useSavedCard && err?.response?.status === 404) {
@@ -515,24 +526,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             </div>
           )}
 
-          {step === 'FAILED' && (
-            <div className="flex flex-col items-center justify-center py-6 text-center space-y-4">
-              <div className="w-16 h-16 rounded-full bg-red-500/20 border border-red-500/40 flex items-center justify-center text-red-400">
-                <XCircle className="w-10 h-10" />
-              </div>
-              <div>
-                <h4 className="font-extrabold text-white text-xl">Payment Failed</h4>
-                <p className="text-xs text-red-400 mt-1 font-mono">{errorMessage}</p>
-              </div>
-
-              <button
-                onClick={() => setStep('METHOD_SELECT')}
-                className="w-full py-3 px-4 rounded-xl bg-zinc-800 hover:bg-zinc-700 font-semibold text-sm text-white border border-zinc-700"
-              >
-                Try Again
-              </button>
-            </div>
-          )}
         </div>
 
         <div className="bg-zinc-950 p-3 border-t border-zinc-800 text-center text-[10px] text-zinc-400 flex items-center justify-center gap-1.5">
