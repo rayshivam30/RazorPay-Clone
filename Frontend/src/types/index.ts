@@ -58,6 +58,7 @@ export interface Payment {
   methodDetails?: Record<string, any>;
   bankReference?: string;
   errorCode?: string;
+  errorDescription?: string;
   errorMessage?: string;
   createdAt: string;
   capturedAt?: string;

@@ -133,18 +133,22 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           saveCard,
         };
 
-        // If user wants to save card, tokenize it and save to vaultStore
+        // Save the card synchronously before starting payment. A background
+        // tokenize response could otherwise re-add a card after the user deletes it.
         if (saveCard) {
-          vaultApi
-            .tokenize({
+          try {
+            const savedCard = await vaultApi.tokenize({
               pan: cleanCard,
               cvv,
               expiryMonth: parseInt(mm || '11', 10),
               expiryYear: parseInt(yy ? `20${yy}` : '2028', 10),
               cardHolderName: cardHolder,
-            })
-            .then((res) => addSavedVaultCard(res))
-            .catch(() => {});
+            });
+            addSavedVaultCard(savedCard);
+            methodDetails = { token: savedCard.token };
+          } catch {
+            // Payment can still use the PAN; only saving this card failed.
+          }
         }
       }
     } else if (selectedMethod === 'UPI') {
@@ -169,7 +173,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         setStep('AUTHORIZING');
       } else {
         setStep('FAILED');
-        setErrorMessage(payment.errorMessage || 'Payment initialization failed');
+        setErrorMessage(payment.errorMessage || payment.errorDescription || payment.errorCode || `Payment initialization failed (${payment.status})`);
       }
     } catch (err: any) {
       if (useSavedCard && err?.response?.status === 404) {

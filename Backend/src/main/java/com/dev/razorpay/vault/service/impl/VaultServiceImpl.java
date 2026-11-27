@@ -71,7 +71,9 @@ public class VaultServiceImpl implements VaultService {
         cardTokenRepository.save(CardToken.builder()
                 .vaultCard(vaultCard)
                 .token(token)
-                .customer(request.customerId())
+                // The request customer is optional for the dashboard vault flow.
+                // The merchant is the stable owner when no customer ID is supplied.
+                .customer(request.customerId() != null ? request.customerId() : merchantId)
                 .merchant(merchantId)
                 .build());
 

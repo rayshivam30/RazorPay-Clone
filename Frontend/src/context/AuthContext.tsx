@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import type { Merchant } from '../types';
 import { setAuthToken, setApiKeyCredentials } from '../services/api';
+import { migrateLegacyVaultCards } from '../services/vaultStore';
 
 interface AuthContextType {
   token: string | null;
@@ -32,12 +33,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setToken(newToken);
     setAuthToken(newToken);
     if (merchantInfo) {
+      const previousMerchantId = merchant?.id || (() => {
+        try {
+          return JSON.parse(localStorage.getItem('merchantInfo') || 'null')?.id || null;
+        } catch {
+          return null;
+        }
+      })();
+      migrateLegacyVaultCards(
+        previousMerchantId === merchantInfo.id ? merchantInfo.id : previousMerchantId
+      );
       setMerchant(merchantInfo);
       localStorage.setItem('merchantInfo', JSON.stringify(merchantInfo));
     }
   };
 
   const logout = () => {
+    migrateLegacyVaultCards(merchant?.id || null);
     setToken(null);
     setMerchant(null);
     setApiKeyId(null);
