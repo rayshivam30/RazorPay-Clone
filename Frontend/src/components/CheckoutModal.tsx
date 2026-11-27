@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import type { Payment, PaymentMethod, TokenizeResponse } from '../types';
 import { paymentsApi, vaultApi, getApiErrorMessage } from '../services/api';
-import { getSavedVaultCards, addSavedVaultCard } from '../services/vaultStore';
+import { getSavedVaultCards, addSavedVaultCard, removeSavedVaultCard } from '../services/vaultStore';
 
 interface CheckoutModalProps {
   orderId: string;
@@ -43,7 +43,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [selectedToken, setSelectedToken] = useState('');
 
   // Card Form State
-  const [cardNumber, setCardNumber] = useState('4532 8901 2345 6789');
+  const [cardNumber, setCardNumber] = useState('4111 1111 1111 1111');
   const [expiry, setExpiry] = useState('11/28');
   const [cvv, setCvv] = useState('123');
   const [cardHolder, setCardHolder] = useState('Sarah Jenkins');
@@ -172,7 +172,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         setErrorMessage(payment.errorMessage || 'Payment initialization failed');
       }
     } catch (err: any) {
-      setErrorMessage(getApiErrorMessage(err));
+      if (useSavedCard && err?.response?.status === 404) {
+        setSavedCards(removeSavedVaultCard(selectedToken));
+        setUseSavedCard(false);
+        setErrorMessage('This saved card token is no longer available. Remove it from Saved Cards Vault and tokenize the card again.');
+      } else {
+        setErrorMessage(getApiErrorMessage(err));
+      }
     } finally {
       setLoading(false);
     }
@@ -336,7 +342,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                               type="text"
                               value={cardNumber}
                               onChange={(e) => setCardNumber(e.target.value)}
-                              placeholder="4532 8901 2345 6789"
+                              placeholder="4111 1111 1111 1111"
                               className="w-full bg-zinc-900 border border-zinc-700/80 rounded-lg px-3 py-2 text-sm text-white font-mono focus:border-blue-500 focus:outline-none"
                             />
                           </div>

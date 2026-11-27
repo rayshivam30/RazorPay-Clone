@@ -1,6 +1,5 @@
 package com.dev.razorpay.payment.gateway.adapter;
 
-import com.dev.razorpay.common.util.RandomizerUtil;
 import com.dev.razorpay.payment.gateway.PaymentAdapter;
 import com.dev.razorpay.payment.gateway.dto.PaymentRequest;
 import com.dev.razorpay.payment.gateway.dto.PaymentResult;
@@ -33,20 +32,15 @@ public class CardPaymentAdapter implements PaymentAdapter {
             String cardHolderName = (String) request.methodDetails().getOrDefault("cardHolderName", "Cardholder");
 
             if (pan != null && !pan.isBlank()) {
-                try {
-                    int mm = Integer.parseInt(expiryMonthStr);
-                    int yy = Integer.parseInt(expiryYearStr);
-                    TokenizeResponse tokRes = vaultService.tokenize(
-                            new TokenizeRequest(pan, cvv, mm, yy, request.merchantId(), cardHolderName),
-                            request.merchantId()
-                    );
-                    token = tokRes.token();
-                } catch (Exception e) {
-                    log.warn("Tokenization failed for new card, using fallback token: {}", e.getMessage());
-                    token = "tok_sim_" + RandomizerUtil.randomBase64(16);
-                }
+                int mm = Integer.parseInt(expiryMonthStr);
+                int yy = Integer.parseInt(expiryYearStr);
+                TokenizeResponse tokRes = vaultService.tokenize(
+                        new TokenizeRequest(pan, cvv, mm, yy, request.merchantId(), cardHolderName),
+                        request.merchantId()
+                );
+                token = tokRes.token();
             } else {
-                token = "tok_sim_" + RandomizerUtil.randomBase64(16);
+                throw new IllegalArgumentException("Card number or a valid vault token is required");
             }
         }
 

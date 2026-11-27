@@ -97,8 +97,8 @@ api.interceptors.response.use(
       if (data.fieldErrors && Array.isArray(data.fieldErrors) && data.fieldErrors.length > 0) {
         const details = data.fieldErrors.map((f: any) => `${f.field}: ${f.message}`).join(' | ');
         error.userFriendlyMessage = `Validation Error (${data.message || 'Invalid parameters'}): ${details}`;
-      } else if (data.message) {
-        error.userFriendlyMessage = data.message;
+      } else if (data.message || data.errorDescription) {
+        error.userFriendlyMessage = data.message || data.errorDescription;
       }
     } else if (error.code === 'ERR_NETWORK' || error.message?.includes('Network Error')) {
       error.userFriendlyMessage = `Unable to connect to the payment API (${API_BASE_URL}). Check the production API URL and CORS configuration.`;
@@ -115,7 +115,9 @@ export const getApiErrorMessage = (err: any): string => {
   if (err?.response?.data?.fieldErrors?.length) {
     return err.response.data.fieldErrors.map((f: any) => `${f.field}: ${f.message}`).join(' | ');
   }
-  if (err?.response?.data?.message) return err.response.data.message;
+  if (err?.response?.data?.message || err?.response?.data?.errorDescription) {
+    return err.response.data.message || err.response.data.errorDescription;
+  }
   
   const status = err?.response?.status;
   if (status === 401) return 'Session expired or unauthenticated. Please sign in again.';

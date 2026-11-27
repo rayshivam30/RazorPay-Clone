@@ -11,7 +11,7 @@ export const Vault: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [cardNumber, setCardNumber] = useState('4532 8901 2345 6789');
+  const [cardNumber, setCardNumber] = useState('4111 1111 1111 1111');
   const [expiryMonth, setExpiryMonth] = useState('11');
   const [expiryYear, setExpiryYear] = useState('2028');
   const [cardHolderName, setCardHolderName] = useState('Sarah Jenkins');
@@ -57,17 +57,9 @@ export const Vault: React.FC = () => {
         cardHolderName: cardHolderName.trim(),
       });
     } catch (err: any) {
-      // Fallback local token generation if API key is not active
-      const last4 = cleanPan.slice(-4) || '6789';
-      const brandName = cleanPan.startsWith('4') ? 'VISA' : cleanPan.startsWith('5') ? 'MASTERCARD' : 'RUPAY';
-      res = {
-        token: `token_vlt_${Math.random().toString(36).substring(2, 10)}`,
-        lastFour: last4,
-        brand: brandName,
-        expiryMonth: monthInt,
-        expiryYear: yearInt,
-        cardHolderName: cardHolderName.trim() || 'Valued Customer',
-      };
+      setError(err?.userFriendlyMessage || err?.response?.data?.errorDescription || err?.message || 'Unable to save card to the payment vault.');
+      setLoading(false);
+      return;
     }
 
     const prevCount = tokens.length;
