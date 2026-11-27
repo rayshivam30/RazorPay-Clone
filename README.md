@@ -232,7 +232,7 @@ razorpay-clone/
 
 | Variable Key | Description | Example / Production Value |
 | :--- | :--- | :--- |
-| `VITE_API_BASE_URL` | Live Backend API URL | `https://razorpay-backend.onrender.com` |
+| `PUBLIC_API_BASE_URL` | Public live backend API URL (not a secret) | `https://razorpay-backend.onrender.com` |
 
 ---
 

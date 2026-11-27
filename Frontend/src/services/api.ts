@@ -16,8 +16,8 @@ import type {
   LoginResponse,
 } from '../types';
 
-const configuredApiUrl = import.meta.env.VITE_API_BASE_URL?.trim();
-// VITE_API_BASE_URL may be supplied either as the service root or with `/v1`.
+const configuredApiUrl = import.meta.env.PUBLIC_API_BASE_URL?.trim();
+// PUBLIC_API_BASE_URL may be supplied either as the service root or with `/v1`.
 // Normalising it prevents production requests such as `/v1/v1/payments`.
 const API_BASE_URL = configuredApiUrl
   ? `${configuredApiUrl.replace(/\/+$/, '').replace(/\/v1$/, '')}/v1`

@@ -4,6 +4,8 @@ import tailwindcss from '@tailwindcss/vite';
 
 // https://vitejs.dev/config/
 export default defineConfig({
+  // Expose only the backend's public URL under PUBLIC_. Never put secrets there.
+  envPrefix: ['VITE_', 'PUBLIC_'],
   plugins: [react(), tailwindcss()],
   server: {
     port: 3000,
