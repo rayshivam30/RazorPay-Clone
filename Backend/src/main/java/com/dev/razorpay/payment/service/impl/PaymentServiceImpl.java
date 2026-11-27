@@ -78,14 +78,28 @@ public class PaymentServiceImpl implements PaymentService {
         switch (result) {
             case PaymentResult.Pending pending -> payment.setProcessorReference(pending.registrationRef());
             case PaymentResult.Failure failure -> {
-//                payment.setStatus(PaymentStatus.FAILED);
                 paymentTransitionService.apply(payment, PaymentEvent.AUTHORIZE_FAIL);
                 payment.setErrorCode(failure.errorCode());
                 payment.setErrorDescription(failure.errorDescription());
             }
             case PaymentResult.Success success -> {
-                log.warn("Invalid state");
-                return null;
+                paymentTransitionService.apply(payment, PaymentEvent.AUTHORIZE_SUCCESS);
+                payment.setBankReference(success.bankReference());
+                payment.setAuthorizedAt(LocalDateTime.now());
+
+                paymentTransitionService.apply(payment, PaymentEvent.CAPTURE_REQUEST);
+                PaymentResult captureResult = paymentGatewayRouter.capture(payment.getMethod(), payment.getId());
+                if (captureResult instanceof PaymentResult.Success captureSuccess) {
+                    paymentTransitionService.apply(payment, PaymentEvent.CAPTURE_SUCCESS);
+                    payment.setCapturedAt(LocalDateTime.now());
+                    order.setOrderStatus(OrderStatus.PAID);
+                } else if (captureResult instanceof PaymentResult.Failure captureFailure) {
+                    paymentTransitionService.apply(payment, PaymentEvent.CAPTURE_FAIL);
+                    payment.setErrorCode(captureFailure.errorCode());
+                    payment.setErrorDescription(captureFailure.errorDescription());
+                } else if (captureResult instanceof PaymentResult.Pending pending) {
+                    payment.setProcessorReference(pending.registrationRef());
+                }
             }
         }
 
@@ -95,7 +109,7 @@ public class PaymentServiceImpl implements PaymentService {
         outboxEventRepository.save(OutboxEvent.builder()
                 .aggregateType("PAYMENT")
                 .aggregateId(payment.getId().toString())
-                .eventType("payment.initiated")
+                .eventType(payment.getStatus() == PaymentStatus.CAPTURED ? "payment.captured" : "payment.initiated")
                 .merchantId(merchantId)
                 .payload("{\"paymentId\":\"" + payment.getId() + "\",\"status\":\"" + payment.getStatus() + "\"}")
                 .status("PENDING")

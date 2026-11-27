@@ -144,7 +144,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               expiryYear: parseInt(yy ? `20${yy}` : '2028', 10),
               cardHolderName: cardHolder,
             });
-            addSavedVaultCard(savedCard);
+            const updatedCards = addSavedVaultCard(savedCard);
+            setSavedCards(updatedCards);
+            setSelectedToken(savedCard.token);
+            setUseSavedCard(true);
             methodDetails = { token: savedCard.token };
           } catch {
             // Payment can still use the PAN; only saving this card failed.
