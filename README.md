@@ -1,10 +1,10 @@
-# 💳 Razorpay Clone - Production-Grade Payment Gateway & Merchant Portal
+# GatewayLab · Payment gateway sandbox and merchant portal
 
 [![Java 21](https://img.shields.io/badge/Java-21-orange.svg)](https://www.oracle.com/java/)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.x-brightgreen.svg)](https://spring.io/projects/spring-boot)
-[![React](https://img.shields.io/badge/React-18-blue.svg)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue.svg)](https://www.typescriptlang.org/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-blue.svg)](https://www.postgresql.org/)
+[![React](https://img.shields.io/badge/React-19-blue.svg)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-6.x-blue.svg)](https://www.typescriptlang.org/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-blue.svg)](https://www.postgresql.org/)
 [![Redis](https://img.shields.io/badge/Redis-Cache%20%26%20Limiter-red.svg)](https://redis.io/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-blue.svg)](https://www.docker.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -31,29 +31,15 @@
 
 ## 📸 App Showcase & Merchant Portal UI
 
-### 1. Merchant Dashboard Overview
-![Merchant Dashboard Overview](./docs/images/dashboard_overview.png)
-*Real-time merchant metrics showing Gross Volume (₹28,500), Successful Payment attempts, 62.5% bank approval rate, active session API Key (`rzp_test_...`), and settlement trend volume chart.*
+The public checkout runs a local sample. For the complete walkthrough, start the API and its dependencies, then create a merchant workspace.
 
-### 2. Interactive Payment Gateway Checkout Modal
-![Razorpay Gateway Checkout Simulator](./docs/images/checkout_simulator.png)
-*Checkout modal supporting Card (with saved vault tokenization), UPI VPA / QR payment rails, NetBanking bank selector, and instant test transaction execution.*
+1. Open **API keys** and generate a **Test** key.
+2. In **Orders**, create a ₹2,400 order with a receipt such as `STUDIO-1042`. Open checkout from that receipt.
+3. Choose **UPI** and **Immediate decline**. Submit, switch to **Standard authorization**, and try again. The simulated bank resolves a standard attempt asynchronously.
+4. Open **View order** to compare the attempts. Open a captured payment and issue a ₹400 refund. In **Refunds**, follow the payment ID back to the original order.
+5. Open **Operations** to inspect the signed webhook records. Run a settlement to see the gross amount, refunds, fees, GST, and net amount for eligible payments.
 
-### 3. Operations, Daily Settlements & Webhook Dispatch Logs
-![Operations & Webhook Logs](./docs/images/operations_settlements.png)
-*Operations dashboard featuring manual T+0 settlement execution button, Net Settled payout ledger, and live Webhook Event Dispatcher log (`order.created`, `payment.initiated`, `payment.captured`).*
-
-### 4. Refunds Manager & Audit History
-![Refunds Manager & Audit](./docs/images/refunds_manager.png)
-*Refund management dashboard showing Total Refund Volume (₹5,000), Direct Refund issuance, search filters, and refund audit trail.*
-
-### 5. PCI-Inspired Saved Cards Vault & Tokenization
-![Saved Cards Vault](./docs/images/saved_cards_vault.png)
-*PCI-inspired Card Vault enabling card tokenization (`tok_card_...`), masked PAN storage (`•••• •••• •••• 6789`), Luhn check validation, and 1-click checkout execution.*
-
-### 6. API Key Studio & Environment Management
-![API Key Management](./docs/images/api_key_management.png)
-*Self-serve developer portal for generating HTTP Basic Auth API key pairs (`rzp_test_...`), key rotation, environment filtering (TEST/LIVE), and revoking keys.*
+Card checkout also supports vault tokens. Save a test card during checkout to reuse its masked details on another order.
 
 ---
 
@@ -61,9 +47,9 @@
 
 | Metric Category | Scope & Design |
 | :--- | :--- |
-| **Backend Endpoints** | 25+ REST Endpoints (`/orders`, `/payments`, `/refunds`, `/vault`, `/auth`, `/keys`) |
+| **Backend Endpoints** | Merchant authentication, API keys, orders, payments, refunds, vault tokens, settlements, and webhooks |
 | **Backend Architecture** | 45+ Domain Entities & DTOs \| 15+ Core Services \| 5 Modular Packages |
-| **Frontend UI** | 15+ Glassmorphic React Components \| Type-Safe Axios Client \| Tailwind CSS |
+| **Frontend UI** | Responsive merchant workspace \| Type-Safe Axios Client \| Tailwind CSS |
 | **Idempotency Strategy** | In-Memory / Redis Lock checking `X-Idempotency-Key` headers |
 | **Rate Limiting** | Fixed Window, Sliding Window, and Token Bucket limiters backed by Redis |
 | **Data Protection** | AES-256-GCM Encryption for tokenized card storage |
@@ -75,10 +61,10 @@
 | Layer | Technology | Purpose |
 | :--- | :--- | :--- |
 | **Backend Core** | Java 21 / Spring Boot 3.x | Core REST API, Dependency Injection, JPA Auditing |
-| **Database** | PostgreSQL 15 | Persistent storage for Orders, Payments, Refunds, and Audit Logs |
+| **Database** | PostgreSQL 16 | Persistent storage for Orders, Payments, Refunds, and Audit Logs |
 | **Cache & Limits** | Redis | Rate Limiting, Idempotency Key Store, API Key Caching |
 | **Security** | Spring Security 6 + JWT + AES-256 | Role-Based Access Control, API Secret Hashing, Card Tokenization |
-| **Frontend UI** | React 18 + TypeScript + Vite | Developer Dashboard, Payment Simulator, Glassmorphic UI |
+| **Frontend UI** | React 19 + TypeScript + Vite | Merchant dashboard, order register, and checkout simulator |
 | **Styling** | Tailwind CSS 3.x | Modern responsive layout, dark-mode glassmorphism |
 | **Build & Deploy** | Maven / Docker Compose | Containerized local stack for DB & Redis |
 
@@ -189,7 +175,7 @@ razorpay-clone/
 │   ├── docker-compose.yml                 # PostgreSQL & Redis Stack
 │   └── pom.xml                            # Dependencies
 │
-├── Frontend/                              # React 18 + Vite + Tailwind App
+├── Frontend/                              # React 19 + Vite + Tailwind App
 │   ├── src/
 │   │   ├── components/                    # Checkout Modal, Refund Modal, Header, Sidebar
 │   │   ├── pages/                         # Dashboard, Payments, API Keys, Webhooks, Operations
@@ -257,10 +243,12 @@ The backend includes isolated unit and integration test coverage:
 
 ## ⚡ Quick Start & Local Execution
 
+Run each block from the repository root in a separate terminal.
+
 ### 1. Start Infrastructure (PostgreSQL & Redis)
 ```bash
 cd Backend
-docker-compose up -d
+docker compose up -d
 ```
 
 ### 2. Launch Backend API
@@ -272,11 +260,11 @@ cd Backend
 
 ### 3. Launch Frontend Portal
 ```bash
-cd ../Frontend
+cd Frontend
 npm install
 npm run dev
 ```
-> Web Portal runs on `http://localhost:5173`
+> Web Portal runs on `http://localhost:3000`
 
 ---
 
