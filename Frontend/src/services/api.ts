@@ -4,6 +4,7 @@ import type {
   Order,
   Payment,
   PaymentInitRequest,
+  PaymentOverview,
   Refund,
   RefundRequest,
   ApiKey,
@@ -30,24 +31,6 @@ export const api = axios.create({
   },
 });
 
-export const setAuthToken = (token: string | null) => {
-  if (token) {
-    localStorage.setItem('jwtToken', token);
-  } else {
-    localStorage.removeItem('jwtToken');
-  }
-};
-
-export const setApiKeyCredentials = (keyId: string | null, keySecret: string | null) => {
-  if (keyId && keySecret) {
-    localStorage.setItem('apiKeyId', keyId);
-    localStorage.setItem('apiKeySecret', keySecret);
-  } else {
-    localStorage.removeItem('apiKeyId');
-    localStorage.removeItem('apiKeySecret');
-  }
-};
-
 api.interceptors.request.use((config) => {
   const url = config.url || '';
   const token = localStorage.getItem('jwtToken');
@@ -56,7 +39,7 @@ api.interceptors.request.use((config) => {
 
   // Auth and API key management endpoints use JWT
   if (url.includes('/auth') || url.includes('/merchants/api-keys')) {
-    if (token) {
+    if (token && !config.headers.has('Authorization')) {
       config.headers.Authorization = `Bearer ${token}`;
     }
   } else {
@@ -101,7 +84,7 @@ api.interceptors.response.use(
         error.userFriendlyMessage = data.message || data.errorDescription;
       }
     } else if (error.code === 'ERR_NETWORK' || error.message?.includes('Network Error')) {
-      error.userFriendlyMessage = `Unable to connect to the payment API (${API_BASE_URL}). Check the production API URL and CORS configuration.`;
+      error.userFriendlyMessage = 'Unable to reach the payment API. Check that the API is running and try again.';
     }
     return Promise.reject(error);
   }
@@ -110,7 +93,7 @@ api.interceptors.response.use(
 export const getApiErrorMessage = (err: any): string => {
   if (err?.userFriendlyMessage) return err.userFriendlyMessage;
   if (err?.code === 'ERR_NETWORK' || err?.message?.includes('Network Error')) {
-    return `Unable to connect to the payment API (${API_BASE_URL}). Check the production API URL and CORS configuration.`;
+    return 'Unable to reach the payment API. Check that the API is running and try again.';
   }
   if (err?.response?.data?.fieldErrors?.length) {
     return err.response.data.fieldErrors.map((f: any) => `${f.field}: ${f.message}`).join(' | ');
@@ -140,8 +123,8 @@ export const authApi = {
     const response = await api.post<LoginResponse>('/auth/login', data);
     return response.data;
   },
-  me: async (): Promise<Merchant> => {
-    const response = await api.get<Merchant>('/auth/me');
+  me: async (token?: string): Promise<Merchant> => {
+    const response = await api.get<Merchant>('/auth/me', { headers: token ? { Authorization: 'Bearer ' + token } : {} });
     return response.data;
   },
 };
@@ -165,6 +148,7 @@ export const apiKeyApi = {
 };
 
 export const ordersApi = {
+  list: async (): Promise<Order[]> => (await api.get<Order[]>('/orders')).data,
   create: async (data: CreateOrderRequest): Promise<Order> => {
     const response = await api.post<Order>('/orders', data);
     return response.data;
@@ -184,8 +168,12 @@ export const ordersApi = {
 };
 
 export const paymentsApi = {
-  initiate: async (data: PaymentInitRequest): Promise<Payment> => {
-    const response = await api.post<Payment>('/payments', data);
+  overview: async (endDate: string, signal?: AbortSignal): Promise<PaymentOverview> => {
+    const response = await api.get<PaymentOverview>('/payments/overview', { params: { endDate }, signal });
+    return response.data;
+  },
+  initiate: async (data: PaymentInitRequest, requestKey: string): Promise<Payment> => {
+    const response = await api.post<Payment>('/payments', data, { headers: { 'X-Idempotency-Key': requestKey } });
     return response.data;
   },
   capture: async (paymentId: string): Promise<Payment> => {

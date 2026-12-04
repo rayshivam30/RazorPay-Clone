@@ -1,19 +1,56 @@
 import React, { useEffect, useState } from 'react';
-import { RotateCcw, RefreshCw, Search, Eye, Plus, DollarSign, X, CheckCircle2, Filter, ChevronLeft, ChevronRight } from 'lucide-react';
-import { refundsApi, getApiErrorMessage } from '../services/api';
-import type { Refund } from '../types';
-import { useAuth } from '../context/AuthContext';
+import { RotateCcw, RefreshCw, Search, Eye, Plus, IndianRupee, CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { paymentsApi, refundsApi, getApiErrorMessage } from '../services/api';
+import type { Payment, Refund } from '../types';
 import { getStatusBadgeClass } from '../utils/statusBadge';
 import { useToast } from '../components/Toast';
-import { ModalPortal } from '../components/ModalPortal';
+import { formatAmount, formatStatus, formatTimestamp } from '../utils/format';
+import { RecordDialog } from '../components/RecordDialog';
+import { RefundModal } from '../components/RefundModal';
+import { PaymentDetails } from '../components/PaymentDetails';
 
 const ITEMS_PER_PAGE = 8;
 
-export const Refunds: React.FC = () => {
-  const { apiKeyId, apiKeySecret } = useAuth();
+function RefundRecord({ id, onClose, onOpenOrder }: { id: string; onClose: () => void; onOpenOrder: (id: string) => void }) {
+  const [refund, setRefund] = useState<Refund | null>(null);
+  const [payment, setPayment] = useState<Payment | null>(null);
+  const [error, setError] = useState('');
+  const [loadingPayment, setLoadingPayment] = useState(false);
+  useEffect(() => {
+    let current = true;
+    refundsApi.getById(id).then((data) => { if (current) setRefund(data); })
+      .catch((err: unknown) => { if (current) setError(getApiErrorMessage(err)); });
+    return () => { current = false; };
+  }, [id]);
+  async function openPayment(paymentId: string) {
+    setLoadingPayment(true);
+    setError('');
+    try { setPayment(await paymentsApi.getById(paymentId)); }
+    catch (err) { setError(getApiErrorMessage(err)); }
+    finally { setLoadingPayment(false); }
+  }
+  if (payment) return <PaymentDetails payment={payment} onOpenOrder={onOpenOrder} onClose={() => setPayment(null)} />;
+  return <RecordDialog title="Refund details" onClose={onClose}>
+    {error && <p role="alert" className="form-error">{error}</p>}
+    {refund ? <>
+      <div className="record-summary"><strong>{formatAmount(refund.amount)}</strong><span className={'status-pill ' + getStatusBadgeClass(refund.status)}>{formatStatus(refund.status)}</span></div>
+      <dl className="record-fields">
+        <dt>Refund ID</dt><dd><code>{refund.id}</code></dd>
+        <dt>Payment ID</dt><dd><button className="record-link" disabled={loadingPayment} onClick={() => openPayment(refund.paymentId)}><code>{refund.paymentId}</code></button></dd>
+        <dt>Reason</dt><dd>{refund.reason || '—'}</dd>
+        <dt>Bank reference</dt><dd>{refund.bankReference || '—'}</dd>
+        <dt>Created</dt><dd>{formatTimestamp(refund.createdAt)}</dd>
+        <dt>Processed</dt><dd>{formatTimestamp(refund.processedAt)}</dd>
+      </dl>
+    </> : !error && <p role="status">Loading refund…</p>}
+  </RecordDialog>;
+}
+
+export const Refunds: React.FC<{ onOpenOrder: (id: string) => void }> = ({ onOpenOrder }) => {
   const { showToast } = useToast();
   const [refunds, setRefunds] = useState<Refund[]>([]);
   const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [selectedRefund, setSelectedRefund] = useState<Refund | null>(null);
@@ -22,18 +59,18 @@ export const Refunds: React.FC = () => {
   // Manual Refund Modal
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [inputPaymentId, setInputPaymentId] = useState('');
-  const [refundAmount, setRefundAmount] = useState('');
-  const [refundReason, setRefundReason] = useState('Customer requested refund');
+  const [target, setTarget] = useState<Payment | null>(null);
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const fetchRefunds = async () => {
     setLoading(true);
+    setListError('');
     try {
       const data = await refundsApi.listAll();
       setRefunds(data);
     } catch (err) {
-      console.error(err);
+      setListError(getApiErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -43,51 +80,21 @@ export const Refunds: React.FC = () => {
     fetchRefunds();
   }, []);
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setSelectedRefund(null);
-        setIsModalOpen(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
 
-  const handleManualRefund = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const findPayment = async (event: React.FormEvent) => {
+    event.preventDefault();
     setProcessing(true);
     setError(null);
-
-    const val = parseFloat(refundAmount);
-    if (!inputPaymentId.trim()) {
-      setError('Payment ID is required');
-      setProcessing(false);
-      return;
-    }
-    if (isNaN(val) || val <= 0) {
-      setError('Please enter a valid refund amount');
-      setProcessing(false);
-      return;
-    }
-
     try {
-      const newRefund = await refundsApi.create(inputPaymentId.trim(), {
-        paymentId: inputPaymentId.trim(),
-        amount: {
-          amountUnits: Math.round(val),
-          currency: 'INR',
-        },
-        reason: refundReason,
-        notes: { channel: 'Refunds Manager' },
-      });
-
-      setRefunds((prev) => [newRefund, ...prev]);
-      showToast(`Refund of ₹${val.toLocaleString('en-IN')} processed successfully!`, 'success');
+      const payment = await paymentsApi.getById(inputPaymentId.trim());
+      if (!['CAPTURED', 'SETTLED', 'PARTIALLY_REFUNDED'].includes(payment.status)) {
+        setError('This payment cannot be refunded in its current state (' + formatStatus(payment.status) + ').');
+        return;
+      }
+      setTarget(payment);
       setIsModalOpen(false);
       setInputPaymentId('');
-      setRefundAmount('');
-    } catch (err: any) {
+    } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
       setProcessing(false);
@@ -95,8 +102,9 @@ export const Refunds: React.FC = () => {
   };
 
   // Metrics
-  const totalRefundedUnits = refunds.reduce((acc, r) => acc + (r.amount?.amountUnits || 0), 0);
-  const avgRefundUnits = refunds.length > 0 ? Math.round(totalRefundedUnits / refunds.length) : 0;
+  const processedInr = refunds.filter(({ status, amount }) => status === 'PROCESSED' && amount.currency === 'INR');
+  const totalRefundedUnits = processedInr.reduce((acc, refund) => acc + refund.amount.amountUnits, 0);
+  const avgRefundUnits = processedInr.length > 0 ? Math.round(totalRefundedUnits / processedInr.length) : 0;
 
   const filteredRefunds = refunds.filter((r) => {
     const matchesSearch =
@@ -104,7 +112,7 @@ export const Refunds: React.FC = () => {
       r.paymentId.toLowerCase().includes(search.toLowerCase()) ||
       (r.reason && r.reason.toLowerCase().includes(search.toLowerCase()));
 
-    const matchesStatus = statusFilter === 'ALL' || (r.status || 'PROCESSED') === statusFilter;
+    const matchesStatus = statusFilter === 'ALL' || (r.status) === statusFilter;
 
     return matchesSearch && matchesStatus;
   });
@@ -118,112 +126,114 @@ export const Refunds: React.FC = () => {
   return (
     <div className="space-y-8 animate-fadeIn">
       {/* Header Bar */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-[#121215] border border-zinc-800 rounded-2xl p-4 sm:p-6 shadow-xl">
+      <div className="page-heading">
         <div>
-          <h2 className="text-xl font-bold text-white tracking-tight">Refunds Management & Audit</h2>
-          <p className="text-xs text-zinc-400 mt-0.5">
-            Process direct customer refunds, track chargeback reconciliations, and audit refund history.
+          <h1>Refunds</h1>
+          <p className="text-xs text-muted mt-0.5">
+            Issue full or partial refunds and review the refund history.
           </p>
         </div>
 
         <div className="flex w-full items-center gap-3 sm:w-auto">
           <button
             onClick={fetchRefunds}
-            className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 text-zinc-400 hover:text-white transition-colors"
+            disabled={loading}
+            aria-label="Refresh" className="button button-outline"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
           <button
-            onClick={() => setIsModalOpen(true)}
-            className="flex flex-1 sm:flex-none items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-lg shadow-indigo-600/30 transition-all"
+            onClick={() => { setError(null); setIsModalOpen(true); }}
+            className="button button-primary"
           >
             <Plus className="w-4 h-4" />
-            <span>Issue Direct Refund</span>
+            <span>Issue refund</span>
           </button>
         </div>
       </div>
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-[#121215] border border-zinc-800 rounded-2xl p-5 shadow-lg">
+        <div className="panel p-5">
           <div className="flex justify-between items-start mb-2">
-            <span className="text-xs font-medium text-zinc-400 uppercase tracking-wider">Total Refund Volume</span>
+            <span className="text-xs font-medium text-muted uppercase tracking-wider">Total Refund Volume</span>
             <div className="p-2 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400">
               <RotateCcw className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl font-extrabold text-white">
-            ₹{totalRefundedUnits.toLocaleString('en-IN')}
+          <div className="text-2xl font-extrabold text-ink">
+            {loading || listError ? '—' : '₹' + totalRefundedUnits.toLocaleString('en-IN')}
           </div>
-          <p className="text-[11px] text-zinc-500 mt-1">Gross funds returned to customers</p>
+          <p className="text-[0.8125rem] text-subtle mt-1">Processed refunds in INR</p>
         </div>
 
-        <div className="bg-[#121215] border border-zinc-800 rounded-2xl p-5 shadow-lg">
+        <div className="panel p-5">
           <div className="flex justify-between items-start mb-2">
-            <span className="text-xs font-medium text-zinc-400 uppercase tracking-wider">Total Refunds Count</span>
+            <span className="text-xs font-medium text-muted uppercase tracking-wider">Total Refunds Count</span>
             <div className="p-2 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400">
               <CheckCircle2 className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl font-extrabold text-white">
-            {refunds.length}
+          <div className="text-2xl font-extrabold text-ink">
+            {loading || listError ? '—' : refunds.length}
           </div>
-          <p className="text-[11px] text-zinc-500 mt-1">Full & partial refund requests</p>
+          <p className="text-[0.8125rem] text-subtle mt-1">Full & partial refund requests</p>
         </div>
 
-        <div className="bg-[#121215] border border-zinc-800 rounded-2xl p-5 shadow-lg">
+        <div className="panel p-5">
           <div className="flex justify-between items-start mb-2">
-            <span className="text-xs font-medium text-zinc-400 uppercase tracking-wider">Average Refund Size</span>
+            <span className="text-xs font-medium text-muted uppercase tracking-wider">Average Refund Size</span>
             <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
-              <DollarSign className="w-4 h-4" />
+              <IndianRupee className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl font-extrabold text-white">
-            ₹{avgRefundUnits.toLocaleString('en-IN')}
+          <div className="text-2xl font-extrabold text-ink">
+            {loading || listError ? '—' : '₹' + avgRefundUnits.toLocaleString('en-IN')}
           </div>
-          <p className="text-[11px] text-zinc-500 mt-1">Average per-refund ticket size</p>
+          <p className="text-[0.8125rem] text-subtle mt-1">Per processed INR refund</p>
         </div>
       </div>
 
       {/* Search & Status Filter */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="relative">
-          <Search className="w-4 h-4 text-zinc-500 absolute left-4 top-3.5" />
+          <Search className="w-4 h-4 text-subtle absolute left-4 top-3.5" />
           <input
             type="text"
+            aria-label="Search refunds"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
               setPage(1);
             }}
             placeholder="Search by Refund ID, Payment ID or Reason..."
-            className="w-full bg-[#121215] border border-zinc-800 rounded-xl pl-11 pr-4 py-3 text-xs text-white focus:border-blue-500 focus:outline-none"
+            className="w-full bg-surface border border-line rounded-xl pl-11 pr-4 py-3 text-xs text-ink focus:border-blue-500 focus:outline-none"
           />
         </div>
 
         <div className="relative">
           <select
+            aria-label="Refund status"
             value={statusFilter}
             onChange={(e) => {
               setStatusFilter(e.target.value);
               setPage(1);
             }}
-            className="w-full bg-[#121215] border border-zinc-800 rounded-xl px-4 py-3 text-xs text-white focus:border-blue-500 focus:outline-none appearance-none cursor-pointer"
+            className="w-full bg-surface border border-line rounded-xl px-4 py-3 text-xs text-ink focus:border-blue-500 focus:outline-none appearance-none cursor-pointer"
           >
             <option value="ALL">All Refund Statuses</option>
             <option value="PROCESSED">PROCESSED</option>
             <option value="PENDING">PENDING</option>
             <option value="FAILED">FAILED</option>
           </select>
-          <Filter className="w-3.5 h-3.5 text-zinc-500 absolute right-4 top-3.5 pointer-events-none" />
         </div>
       </div>
 
       {/* Refunds Table */}
-      <div className="bg-[#121215] border border-zinc-800 rounded-2xl overflow-hidden shadow-xl flex flex-col justify-between">
+      <div className="panel overflow-hidden flex flex-col justify-between">
         <div className="overflow-x-auto">
-          <table className="min-w-[760px] w-full text-left text-xs text-zinc-300">
-            <thead className="bg-zinc-900/80 text-zinc-400 font-semibold uppercase tracking-wider border-b border-zinc-800">
+          <table className="min-w-[760px] w-full text-left text-xs text-muted">
+            <thead className="bg-soft/80 text-muted font-semibold uppercase tracking-wider border-b border-line">
               <tr>
                 <th className="py-3.5 px-4">Refund ID</th>
                 <th className="py-3.5 px-4">Payment ID</th>
@@ -234,45 +244,34 @@ export const Refunds: React.FC = () => {
                 <th className="py-3.5 px-4 text-right">Details</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-800/60 font-mono">
-              {!apiKeyId || !apiKeySecret ? (
+            <tbody className="divide-y divide-line/60 font-mono">
+              {loading || listError || paginatedRefunds.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center font-sans">
-                    <div className="space-y-3">
-                      <div className="text-amber-400 text-sm font-semibold">⚠️ API Key Required</div>
-                      <div className="text-zinc-500 text-xs max-w-md mx-auto">
-                        Refund operations require active API keys. Please set up API keys in the API Keys section to view and manage refunds.
-                      </div>
-                    </div>
-                  </td>
-                </tr>
-              ) : paginatedRefunds.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-12 text-center text-zinc-500 font-sans">
-                    No refunds found matching the selected filters.
+                  <td colSpan={7} className="py-12 text-center text-subtle font-sans">
+                    {loading ? 'Loading refunds…' : listError || (refunds.length ? 'No refunds match your filters.' : 'No refunds yet.')}
                   </td>
                 </tr>
               ) : (
                 paginatedRefunds.map((refund) => (
-                  <tr key={refund.id} className="hover:bg-zinc-900/40 transition-colors">
-                    <td className="py-3.5 px-4 font-semibold text-white">{refund.id.slice(0, 16)}...</td>
-                    <td className="py-3.5 px-4 text-zinc-400">{refund.paymentId.slice(0, 16)}...</td>
+                  <tr key={refund.id} className="hover:bg-soft/40 transition-colors">
+                    <td className="py-3.5 px-4 font-semibold text-ink">{refund.id.slice(0, 16)}...</td>
+                    <td className="py-3.5 px-4 text-muted">{refund.paymentId.slice(0, 16)}...</td>
                     <td className="py-3.5 px-4 text-indigo-400 font-bold">
-                      ₹{refund.amount?.amountUnits?.toLocaleString()}
+                      {formatAmount(refund.amount)}
                     </td>
-                    <td className="py-3.5 px-4 font-sans text-zinc-300">{refund.reason || 'N/A'}</td>
+                    <td className="py-3.5 px-4 font-sans text-muted">{refund.reason || 'N/A'}</td>
                     <td className="py-3.5 px-4 font-sans font-sans">
-                      <span className={`px-2.5 py-1 rounded-md text-[10px] font-bold ${getStatusBadgeClass(refund.status || 'PROCESSED')}`}>
-                        {refund.status || 'PROCESSED'}
+                      <span className={`px-2.5 py-1 rounded-md text-[0.75rem] font-bold ${getStatusBadgeClass(refund.status)}`}>
+                        {formatStatus(refund.status)}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 text-zinc-500 font-sans">
-                      {new Date(refund.createdAt || Date.now()).toLocaleString()}
+                    <td className="py-3.5 px-4 text-subtle font-sans">
+                      {formatTimestamp(refund.createdAt)}
                     </td>
                     <td className="py-3.5 px-4 text-right font-sans">
                       <button
                         onClick={() => setSelectedRefund(refund)}
-                        className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
+                        className="p-1.5 rounded-lg bg-tint hover:bg-line text-muted"
                         title="View Details"
                       >
                         <Eye className="w-3.5 h-3.5" />
@@ -287,16 +286,16 @@ export const Refunds: React.FC = () => {
 
         {/* Pagination Bar */}
         {filteredRefunds.length > 0 && (
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-4 border-t border-zinc-800 text-xs text-zinc-400 font-sans">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-4 border-t border-line text-xs text-muted font-sans">
             <span>
-              Page <strong className="text-white">{page}</strong> of{' '}
-              <strong className="text-white">{totalPages}</strong> ({filteredRefunds.length} total refunds)
+              Page <strong className="text-ink">{page}</strong> of{' '}
+              <strong className="text-ink">{totalPages}</strong> ({filteredRefunds.length} total refunds)
             </span>
             <div className="flex items-center gap-2">
               <button
                 disabled={page === 1}
                 onClick={() => setPage((p) => Math.max(p - 1, 1))}
-                className="px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 hover:bg-zinc-800 disabled:opacity-30 disabled:cursor-not-allowed flex items-center gap-1"
+                className="px-3 py-1.5 rounded-lg bg-soft border border-line text-muted hover:bg-tint disabled:opacity-30 disabled:cursor-not-allowed flex items-center gap-1"
               >
                 <ChevronLeft className="w-4 h-4" />
                 <span>Previous</span>
@@ -304,7 +303,7 @@ export const Refunds: React.FC = () => {
               <button
                 disabled={page >= totalPages}
                 onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
-                className="px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 hover:bg-zinc-800 disabled:opacity-30 disabled:cursor-not-allowed flex items-center gap-1"
+                className="px-3 py-1.5 rounded-lg bg-soft border border-line text-muted hover:bg-tint disabled:opacity-30 disabled:cursor-not-allowed flex items-center gap-1"
               >
                 <span>Next</span>
                 <ChevronRight className="w-4 h-4" />
@@ -314,136 +313,18 @@ export const Refunds: React.FC = () => {
         )}
       </div>
 
-      {/* Refund Details Modal Drawer */}
-      {selectedRefund && (
-        <ModalPortal>
-        <div 
-          onClick={() => setSelectedRefund(null)}
-          className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto bg-black/80 backdrop-blur-sm animate-fadeIn"
-        >
-          <div 
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-[#121215] border border-zinc-700 rounded-2xl p-4 sm:p-6 text-white relative space-y-4 my-auto max-h-[92vh] sm:max-h-[85vh] overflow-y-auto"
-          >
-            <button
-              onClick={() => setSelectedRefund(null)}
-              className="absolute top-4 right-4 p-1 text-zinc-400 hover:text-white rounded-lg"
-            >
-              <X className="w-4 h-4" />
-            </button>
-            <div className="pr-8">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-indigo-400">Transaction details</p>
-              <h3 className="mt-1 font-bold text-lg text-white">Refund Audit Inspector</h3>
-            </div>
+      {selectedRefund && <RefundRecord key={selectedRefund.id} id={selectedRefund.id} onClose={() => setSelectedRefund(null)} onOpenOrder={onOpenOrder} />}
 
-            <div className="divide-y divide-zinc-800 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 text-xs">
-              <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-3 p-3.5 font-mono"><span className="text-zinc-500">Refund ID</span><span className="break-all text-right text-zinc-200">{selectedRefund.id}</span></div>
-              <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-3 p-3.5 font-mono"><span className="text-zinc-500">Payment ID</span><span className="break-all text-right text-zinc-200">{selectedRefund.paymentId}</span></div>
-              <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-3 p-3.5"><span className="text-zinc-500">Amount</span><span className="text-right font-mono font-bold text-indigo-400">₹{selectedRefund.amount?.amountUnits?.toLocaleString('en-IN')}</span></div>
-              <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-3 p-3.5"><span className="text-zinc-500">Status</span><span className="text-right font-bold text-emerald-400">{selectedRefund.status || 'PROCESSED'}</span></div>
-              <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-3 p-3.5"><span className="text-zinc-500">Reason</span><span className="break-words text-right text-zinc-300">{selectedRefund.reason || 'N/A'}</span></div>
-              <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-3 p-3.5"><span className="text-zinc-500">Processed at</span><span className="text-right text-zinc-300">{new Date(selectedRefund.createdAt || Date.now()).toLocaleString()}</span></div>
-            </div>
-          </div>
-        </div>
-        </ModalPortal>
-      )}
-
-      {/* Issue Direct Refund Modal */}
       {isModalOpen && (
-        <ModalPortal>
-        <div 
-          onClick={() => setIsModalOpen(false)}
-          className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto bg-black/80 backdrop-blur-sm animate-fadeIn"
-        >
-          <div 
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-[#121215] border border-zinc-700 rounded-2xl p-4 sm:p-6 text-white relative my-auto max-h-[92vh] sm:max-h-[85vh] overflow-y-auto"
-          >
-            <button
-              onClick={() => setIsModalOpen(false)}
-              className="absolute top-4 right-4 p-1 text-zinc-400 hover:text-white rounded-lg"
-            >
-              <X className="w-4 h-4" />
-            </button>
-
-            <div className="flex items-center gap-3 mb-6">
-              <div className="w-10 h-10 rounded-xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
-                <RotateCcw className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="font-bold text-lg text-white">Issue Direct Refund</h3>
-                <p className="text-xs text-zinc-400">Refund a payment using its Payment ID</p>
-              </div>
-            </div>
-
-            {error && (
-              <div className="mb-4 p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-xs text-red-400 font-mono">
-                {error}
-              </div>
-            )}
-
-            <form onSubmit={handleManualRefund} className="space-y-4">
-              <div>
-                <label className="text-xs text-zinc-400 block mb-1">Payment ID (UUID)</label>
-                <input
-                  type="text"
-                  value={inputPaymentId}
-                  onChange={(e) => setInputPaymentId(e.target.value)}
-                  placeholder="e.g. 550e8400-e29b-41d4-a716-446655440000"
-                  className="w-full bg-zinc-900 border border-zinc-700/80 rounded-lg px-3 py-2 text-sm text-white font-mono focus:border-blue-500 focus:outline-none"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="text-xs text-zinc-400 block mb-1">Refund Amount (INR ₹)</label>
-                <input
-                  type="number"
-                  min="1"
-                  value={refundAmount}
-                  onChange={(e) => setRefundAmount(e.target.value)}
-                  placeholder="1500"
-                  className="w-full bg-zinc-900 border border-zinc-700/80 rounded-lg px-3 py-2 text-sm text-white font-mono focus:border-blue-500 focus:outline-none"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="text-xs text-zinc-400 block mb-1">Reason for Refund</label>
-                <select
-                  value={refundReason}
-                  onChange={(e) => setRefundReason(e.target.value)}
-                  className="w-full bg-zinc-900 border border-zinc-700/80 rounded-lg px-3 py-2 text-sm text-white focus:border-blue-500 focus:outline-none"
-                >
-                  <option value="Customer requested refund">Customer requested refund</option>
-                  <option value="Duplicate payment">Duplicate payment</option>
-                  <option value="Fraudulent transaction">Fraudulent transaction</option>
-                  <option value="Order cancelled">Order cancelled</option>
-                </select>
-              </div>
-
-              <div className="pt-4 flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="flex-1 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-zinc-300"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={processing}
-                  className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white shadow-lg shadow-indigo-600/20"
-                >
-                  {processing ? 'Processing...' : 'Process Refund'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-        </ModalPortal>
+        <RecordDialog title="Find a payment to refund" onClose={() => { if (!processing) setIsModalOpen(false); }}>
+          <form onSubmit={findPayment} className="auth-form mt-0!">
+            <label>Payment ID<input name="paymentId" value={inputPaymentId} onChange={(event) => setInputPaymentId(event.target.value)} required /></label>
+            {error && <p className="form-error" role="alert">{error}</p>}
+            <button className="button button-primary" disabled={processing}>{processing ? 'Looking up payment…' : 'Review refundable amount'}</button>
+          </form>
+        </RecordDialog>
       )}
+      {target && <RefundModal key={target.id} payment={target} onClose={() => setTarget(null)} onRefundCreated={() => { showToast('Refund issued.', 'success'); fetchRefunds(); }} />}
     </div>
   );
 };

@@ -1,4 +1,4 @@
-export type BusinessType = 'INDIVIDUAL' | 'PROPRIETORSHIP' | 'PARTNERSHIP' | 'PRIVATE_LIMITED' | 'PUBLIC_LIMITED' | 'LLP' | 'NGO';
+export type BusinessType = 'PROPRIETORSHIP' | 'PARTNERSHIP' | 'PRIVATE_LIMITED' | 'PUBLIC_LIMITED' | 'LLP' | 'TRUST';
 
 export interface Merchant {
   id: string;
@@ -24,6 +24,7 @@ export interface Order {
   merchantId: string;
   amount: Money;
   status: OrderStatus;
+  attempts: number;
   receipt?: string;
   notes?: Record<string, any>;
   expiresAt?: string;
@@ -41,9 +42,14 @@ export type PaymentMethod = 'CARD' | 'UPI' | 'NETBANKING';
 
 export type PaymentStatus =
   | 'INITIATED'
+  | 'CREATED'
   | 'AUTHORIZING'
+  | 'AUTHORIZED'
+  | 'CAPTURING'
   | 'CAPTURED'
   | 'FAILED'
+  | 'CANCELLED'
+  | 'AUTH_EXPIRED'
   | 'REFUNDED'
   | 'PARTIALLY_REFUNDED'
   | 'SETTLED';
@@ -72,9 +78,17 @@ export interface PaymentInitRequest {
   methodDetails?: Record<string, any>;
 }
 
+export interface PaymentOverview {
+  totals: { attempts: number; capturedPayments: number; capturedInr: number; refundedPayments: number };
+  dailyVolume: { day: string; total: number }[];
+  recentPayments: Pick<Payment, 'id' | 'method' | 'status' | 'amount' | 'createdAt'>[];
+}
+
 export type RefundStatus = 'PENDING' | 'PROCESSED' | 'FAILED';
 
 export interface Refund {
+  processedAt?: string;
+  bankReference?: string;
   id: string;
   paymentId: string;
   merchantId: string;
@@ -112,6 +126,10 @@ export interface ApiKeyCreateResponse {
 }
 
 export interface WebhookEvent {
+  attempts?: number;
+  lastResponseCode?: number;
+  nextRetryAt?: string;
+  deliveredAt?: string;
   id: string;
   merchantId: string;
   eventType: string;

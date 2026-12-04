@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import type { Merchant } from '../types';
-import { setAuthToken, setApiKeyCredentials } from '../services/api';
+import { setAuthToken, setApiKeyCredentials } from '../services/credentials';
 import { migrateLegacyVaultCards } from '../services/vaultStore';
 
 interface AuthContextType {

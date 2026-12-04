@@ -31,25 +31,25 @@ const iconMap: Record<ToastType, React.FC<{ className?: string }>> = {
 
 const colorMap: Record<ToastType, { bg: string; border: string; icon: string; text: string }> = {
   success: {
-    bg: 'bg-emerald-500/10',
+    bg: 'bg-[#f0fbf6]',
     border: 'border-emerald-500/30',
     icon: 'text-emerald-400',
     text: 'text-emerald-400',
   },
   error: {
-    bg: 'bg-red-500/10',
+    bg: 'bg-[#fff3f6]',
     border: 'border-red-500/30',
     icon: 'text-red-400',
     text: 'text-red-400',
   },
   warning: {
-    bg: 'bg-amber-500/10',
+    bg: 'bg-[#fff8ed]',
     border: 'border-amber-500/30',
     icon: 'text-amber-400',
     text: 'text-amber-400',
   },
   info: {
-    bg: 'bg-blue-500/10',
+    bg: 'bg-[#f6f4ff]',
     border: 'border-blue-500/30',
     icon: 'text-blue-400',
     text: 'text-blue-400',
@@ -81,24 +81,26 @@ const ToastItem: React.FC<{ toast: Toast; onDismiss: (id: number) => void }> = (
   return (
     <div
       className={`relative overflow-hidden flex items-start gap-3 p-4 rounded-xl border backdrop-blur-xl shadow-2xl ${colors.bg} ${colors.border} animate-slideIn`}
-      style={{ minWidth: '320px', maxWidth: '420px' }}
+      role={toast.type === 'error' ? 'alert' : 'status'}
+      style={{ width: 'min(420px, calc(100vw - 2rem))' }}
     >
       <Icon className={`w-5 h-5 shrink-0 mt-0.5 ${colors.icon}`} />
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-white">{toast.title}</p>
+        <p className="text-sm font-semibold text-ink">{toast.title}</p>
         {toast.message && (
-          <p className="text-xs text-zinc-400 mt-0.5 break-words">{toast.message}</p>
+          <p className="text-xs text-muted mt-0.5 break-words">{toast.message}</p>
         )}
       </div>
       <button
         onClick={() => onDismiss(toast.id)}
-        className="p-1 rounded-lg text-zinc-500 hover:text-white hover:bg-zinc-800/60 transition-colors shrink-0"
+        aria-label="Dismiss notification"
+        className="p-1 rounded-lg text-subtle hover:text-ink hover:bg-tint/60 transition-colors shrink-0"
       >
         <X className="w-3.5 h-3.5" />
       </button>
 
       {/* Progress bar */}
-      <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-zinc-800/40">
+      <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-tint/40">
         <div
           ref={progressRef}
           className={`h-full ${colors.icon.replace('text-', 'bg-')} opacity-60`}
