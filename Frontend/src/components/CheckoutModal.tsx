@@ -21,7 +21,9 @@ const banks = [
 const pendingStatuses = new Set(['CREATED', 'INITIATED', 'AUTHORIZING', 'CAPTURING']);
 const capturedStatuses = new Set(['CAPTURED', 'SETTLED', 'REFUNDED', 'PARTIALLY_REFUNDED']);
 
-export function CheckoutModal({ checkout, onClose }: { checkout: Checkout; onClose: () => void }) {
+export function CheckoutModal({ checkout, onClose, onViewOrder }: {
+  checkout: Checkout; onClose: () => void; onViewOrder?: () => void;
+}) {
   const demo = 'demo' in checkout;
   const amount = formatMoney(checkout.amount, 'currency' in checkout ? checkout.currency : 'INR');
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -217,7 +219,7 @@ export function CheckoutModal({ checkout, onClose }: { checkout: Checkout; onClo
               : 'Waiting for the simulated bank to respond.'}</p>
             {payment && <dl className="checkout-reference"><dt>Payment ID</dt><dd>{payment.id}</dd>{payment.bankReference && <><dt>Bank reference</dt><dd>{payment.bankReference}</dd></>}</dl>}
             {step === 'unconfirmed' && <button className="button button-outline" disabled={submitting} onClick={sendAttempt}>Retry payment request</button>}
-            {step !== 'pending' && <button className="button button-primary" disabled={submitting} onClick={onClose}>{demo ? 'Done' : 'View order'}</button>}
+            {step !== 'pending' && <button className="button button-primary" disabled={submitting} onClick={onViewOrder ?? onClose}>{onViewOrder ? 'View order' : 'Done'}</button>}
           </div>
         )}
       </div>

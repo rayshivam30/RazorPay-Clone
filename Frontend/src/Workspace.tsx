@@ -73,11 +73,8 @@ function MerchantWorkspace() {
   }
 
   function closeCheckout() {
-    if (checkout) {
-      openOrder(checkout.orderId);
-      setOrderRevision((revision) => revision + 1);
-    }
     setCheckout(null);
+    if (activeTab === 'orders') setOrderRevision((revision) => revision + 1);
   }
 
   const needsKey = ['orders', 'checkout', 'payments', 'refunds', 'operations'].includes(activeTab) && !hasKey;
@@ -126,7 +123,12 @@ function MerchantWorkspace() {
           </Suspense>
         </main>
       </div>
-      {checkout && <Suspense fallback={<p className="loading-overlay" role="status">Opening checkout…</p>}><CheckoutModal checkout={checkout} onClose={closeCheckout} /></Suspense>}
+      {checkout && <Suspense fallback={<p className="loading-overlay" role="status">Opening checkout…</p>}>
+        <CheckoutModal checkout={checkout} onClose={closeCheckout} onViewOrder={() => {
+          closeCheckout();
+          openOrder(checkout.orderId);
+        }} />
+      </Suspense>}
     </div>
   );
 }
