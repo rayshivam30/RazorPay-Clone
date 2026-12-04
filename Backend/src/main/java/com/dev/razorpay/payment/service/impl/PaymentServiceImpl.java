@@ -8,6 +8,7 @@ import com.dev.razorpay.common.exception.BusinessRuleViolationException;
 import com.dev.razorpay.common.exception.ResourceNotFoundException;
 import com.dev.razorpay.payment.dto.request.PaymentInitRequest;
 import com.dev.razorpay.payment.dto.response.PaymentResponse;
+import com.dev.razorpay.payment.dto.response.PaymentOverviewResponse;
 import com.dev.razorpay.payment.entity.OrderRecord;
 import com.dev.razorpay.payment.entity.Payment;
 import com.dev.razorpay.payment.gateway.PaymentGatewayRouter;
@@ -23,9 +24,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
+import java.util.Set;
 
 import com.dev.razorpay.common.entity.OutboxEvent;
 import com.dev.razorpay.common.repository.OutboxEventRepository;
@@ -34,6 +37,19 @@ import com.dev.razorpay.common.repository.OutboxEventRepository;
 @Slf4j
 @RequiredArgsConstructor
 public class PaymentServiceImpl implements PaymentService {
+    private static final Set<PaymentStatus> CAPTURED_STATUSES = Set.of(PaymentStatus.CAPTURED, PaymentStatus.SETTLED,
+            PaymentStatus.PARTIALLY_REFUNDED, PaymentStatus.REFUNDED);
+    private static final Set<PaymentStatus> REFUNDED_STATUSES = Set.of(PaymentStatus.PARTIALLY_REFUNDED, PaymentStatus.REFUNDED);
+
+    @Override
+    @Transactional(readOnly = true)
+    public PaymentOverviewResponse overview(UUID merchantId, LocalDate endDate) {
+        return new PaymentOverviewResponse(
+                paymentRepository.overviewTotals(merchantId, CAPTURED_STATUSES, REFUNDED_STATUSES),
+                paymentRepository.dailyCaptureVolume(merchantId, CAPTURED_STATUSES,
+                        endDate.minusDays(6).atStartOfDay(), endDate.plusDays(1).atStartOfDay()),
+                paymentRepository.findTop5ByMerchantIdOrderByCreatedAtDescIdDesc(merchantId));
+    }
 
     private final OrderRepository orderRepository;
     private final PaymentRepository paymentRepository;
@@ -109,7 +125,11 @@ public class PaymentServiceImpl implements PaymentService {
         outboxEventRepository.save(OutboxEvent.builder()
                 .aggregateType("PAYMENT")
                 .aggregateId(payment.getId().toString())
-                .eventType(payment.getStatus() == PaymentStatus.CAPTURED ? "payment.captured" : "payment.initiated")
+                .eventType(switch (payment.getStatus()) {
+                    case CAPTURED -> "payment.captured";
+                    case FAILED -> "payment.failed";
+                    default -> "payment.initiated";
+                })
                 .merchantId(merchantId)
                 .payload("{\"paymentId\":\"" + payment.getId() + "\",\"status\":\"" + payment.getStatus() + "\"}")
                 .status("PENDING")

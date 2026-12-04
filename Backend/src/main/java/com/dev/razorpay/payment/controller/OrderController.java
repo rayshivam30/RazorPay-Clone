@@ -22,6 +22,11 @@ public class OrderController {
     private final MerchantContext merchantContext;
     private final OrderService orderService;
 
+    @GetMapping
+    public ResponseEntity<List<OrderResponse>> list() {
+        return ResponseEntity.ok(orderService.list(merchantContext.getMerchantId()));
+    }
+
     @PostMapping
     public ResponseEntity<OrderResponse> create(@RequestBody @Valid CreateOrderRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)

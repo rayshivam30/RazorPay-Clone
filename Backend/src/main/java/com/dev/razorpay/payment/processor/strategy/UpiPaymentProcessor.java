@@ -19,7 +19,7 @@ public class UpiPaymentProcessor implements PaymentProcessor {
         // simulation
         if (VPA_CODE_FAIL.equals(bankCode)) {
             return new PaymentProcessorResponse.Failure("UPI_REJECTED",
-                    "Banked rejected the transaction registration"
+                    "The bank declined the UPI payment."
             );
         }
 

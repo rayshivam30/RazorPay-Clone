@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.UUID;
 
 public interface OrderService {
+    List<OrderResponse> list(UUID merchantId);
+
     OrderResponse create(UUID merchantId, CreateOrderRequest request);
 
     OrderResponse getById(UUID merchantId, UUID orderId);

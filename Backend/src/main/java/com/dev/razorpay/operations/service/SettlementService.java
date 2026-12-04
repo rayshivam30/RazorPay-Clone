@@ -9,5 +9,7 @@ public interface SettlementService {
 
     void runDailySettlements();
 
+    void settleMerchant(UUID merchantId);
+
     List<SettlementResponse> getSettlementsByMerchant(UUID merchantId);
 }

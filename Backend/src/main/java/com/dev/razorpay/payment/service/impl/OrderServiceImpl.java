@@ -8,7 +8,6 @@ import com.dev.razorpay.payment.dto.request.CreateOrderRequest;
 import com.dev.razorpay.payment.dto.response.OrderResponse;
 import com.dev.razorpay.payment.dto.response.PaymentResponse;
 import com.dev.razorpay.payment.entity.OrderRecord;
-import com.dev.razorpay.payment.entity.Payment;
 import com.dev.razorpay.payment.mapper.OrderMapper;
 import com.dev.razorpay.payment.mapper.PaymentMapper;
 import com.dev.razorpay.payment.repository.OrderRepository;
@@ -23,7 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 import com.dev.razorpay.common.entity.OutboxEvent;
 import com.dev.razorpay.common.repository.OutboxEventRepository;
@@ -42,6 +40,13 @@ public class OrderServiceImpl implements OrderService {
 
     @Value("${payment.order.default-order-expiry-minutes:30}")
     private int defaultOrderExpiryMinutes;
+
+    @Override
+    public List<OrderResponse> list(UUID merchantId) {
+        return orderRepository.findByMerchantIdOrderByCreatedAtDesc(merchantId).stream()
+                .map(orderMapper::toResponse)
+                .toList();
+    }
 
     @Override
     @Transactional
@@ -102,15 +107,8 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public List<PaymentResponse> listPayments(UUID merchantId, UUID orderId) {
-        OrderRecord order = orderRepository.findByIdAndMerchantId(orderId, merchantId)
+        orderRepository.findByIdAndMerchantId(orderId, merchantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order", orderId));
-
-        List<Payment> paymentList = paymentRepository.findByOrder_Id(order);
-
-//        return paymentList.stream().map(
-//                payment -> paymentMapper.toResponse(payment)
-//        ).collect(Collectors.toList());
-
-        return paymentMapper.toResponseList(paymentList);
+        return paymentMapper.toResponseList(paymentRepository.findByOrder_IdOrderByCreatedAtDesc(orderId));
     }
 }

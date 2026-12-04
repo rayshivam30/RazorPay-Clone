@@ -200,7 +200,9 @@ export function CheckoutModal({ checkout, onClose }: { checkout: Checkout; onClo
             </fieldset>
             {error && <p className="form-error" role="alert">{error}</p>}
             <button className="button button-primary" disabled={submitting} type="submit">{submitting && <Loader2 className="animate-spin" size={18} />}{demo ? 'Simulate payment' : 'Pay ' + amount}</button>
-            <p className="checkout-note">{demo ? 'Runs locally with sample details. No gateway request is made.' : 'Use test payment details for this simulation.'}</p>
+            <p className="checkout-note">{demo ? 'Runs locally with sample details. No gateway request is made.'
+              : decline ? 'This test is set to decline. Choose Standard authorization to try again.'
+              : 'Use test details. The simulated bank can approve or decline each attempt, even for the same amount.'}</p>
           </form>
         ) : (
           <div className="checkout-result" aria-live="polite">

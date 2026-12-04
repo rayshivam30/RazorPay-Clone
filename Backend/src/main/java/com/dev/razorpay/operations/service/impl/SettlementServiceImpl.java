@@ -46,8 +46,17 @@ public class SettlementServiceImpl implements SettlementService {
     @Transactional
     public void runDailySettlements() {
         log.info("Starting daily settlement processing batch job");
+        settlePayments(paymentRepository.findAll());
+    }
 
-        List<Payment> eligiblePayments = paymentRepository.findAll().stream()
+    @Override
+    @Transactional
+    public void settleMerchant(UUID merchantId) {
+        settlePayments(paymentRepository.findByMerchantId(merchantId));
+    }
+
+    private void settlePayments(List<Payment> payments) {
+        List<Payment> eligiblePayments = payments.stream()
                 .filter(p -> p.getStatus() == PaymentStatus.CAPTURED || 
                             p.getStatus() == PaymentStatus.PARTIALLY_REFUNDED)
                 .filter(p -> !settlementPaymentRepository.existsById_PaymentId(p.getId()))

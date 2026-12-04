@@ -32,7 +32,7 @@ public class OperationsController {
 
     @PostMapping("/settlements/trigger")
     public ResponseEntity<String> triggerSettlements() {
-        settlementService.runDailySettlements();
+        settlementService.settleMerchant(merchantContext.getMerchantId());
         return ResponseEntity.ok("Settlement processing triggered successfully");
     }
 }
